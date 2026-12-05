@@ -1,0 +1,46 @@
+# Nom du workflow affiché dans l'onglet Actions
+name: Exercice 1 - Valider le projet
+
+# Événement déclencheur : à chaque push
+on:
+  push:
+
+jobs:
+  validation:
+    # Machine qui exécute le job (runner fourni par GitHub)
+    runs-on: ubuntu-latest
+
+    steps:
+      # 1. Récupérer le code du dépôt dans le runner
+      - name: Récupérer le code
+        uses: actions/checkout@v7
+
+      # 2. Installer Node.js
+      - name: Installer Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24.18.0
+
+      # 3. Mettre en cache le dossier npm pour accélérer les prochaines exécutions
+      - name: Mettre en cache npm
+        uses: actions/cache@v5
+        with:
+          path: ~/.npm
+          key: npm-${{ hashFiles('package-lock.json') }}
+
+      # 4. Installer les dépendances à partir du package-lock.json
+      - name: Installer les dépendances
+        run: npm ci
+
+      # 5. Lancer les tests (si un test échoue, exit 1, donc le job échoue)
+      - name: Lancer les tests
+        run: npm test
+
+      # 6. Résumé : always() = s'exécute même si une step précédente a échoué
+      - name: Résumé du job
+        if: always()
+        run: |
+          echo "## Résultat de la CI" >> $GITHUB_STEP_SUMMARY
+          echo "- Statut du job : ${{ job.status }}" >> $GITHUB_STEP_SUMMARY
+          echo "- Ref : ${{ github.ref }}" >> $GITHUB_STEP_SUMMARY
+          echo "- Commit : ${{ github.sha }}" >> $GITHUB_STEP_SUMMARY
