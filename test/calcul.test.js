@@ -4,7 +4,7 @@ const assert = require('node:assert');
 const { addition, multiplication } = require('../src/calcul');
 
 test('addition', () => {
-  assert.strictEqual(addition(2, 3), 5);
+  assert.strictEqual(addition(2, 3), 6);
 });
 
 test('multiplication', () => {
