@@ -1,0 +1,65 @@
+# Nom du workflow affiché dans l'onglet Actions
+name: Exercice 2 - Produire un artefact
+
+# Déclenchement manuel depuis l'onglet Actions (bouton "Run workflow")
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      # 1. Récupérer le code
+      - name: Récupérer le code
+        uses: actions/checkout@v7
+
+      # 2. Préparer l'environnement : Node.js + cache npm
+      - name: Installer Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24.18.0
+
+      - name: Mettre en cache npm
+        uses: actions/cache@v5
+        with:
+          path: ~/.npm
+          key: npm-${{ hashFiles('package-lock.json') }}
+
+      # 3. Installer les dépendances
+      - name: Installer les dépendances
+        run: npm ci
+
+      # 4. Lancer le build (crée le dossier dist/)
+      - name: Lancer le build
+        run: npm run build
+
+      # 5. Vérifier que le fichier de build existe
+      #    Sinon : annotation d'erreur visible dans GitHub + exit 1 pour faire échouer le job
+      - name: Vérifier le build
+        run: |
+          if [ ! -f dist/calcul.js ]; then
+            echo "::error file=build.js::Le fichier dist/calcul.js est introuvable, le build n'a rien produit"
+            exit 1
+          fi
+          echo "Le fichier dist/calcul.js existe bien"
+
+      # 6. Sauvegarder dist/ comme artefact (téléchargeable après la fin du job)
+      - name: Sauvegarder l'artefact
+        uses: actions/upload-artifact@v7
+        with:
+          name: build
+          path: dist/
+
+      # 7. Écrire un résumé du build
+      - name: Résumé du build
+        if: always()
+        run: |
+          echo "## Résumé du build" >> $GITHUB_STEP_SUMMARY
+          echo "- Statut : ${{ job.status }}" >> $GITHUB_STEP_SUMMARY
+          echo "- Branche : ${{ github.ref_name }}" >> $GITHUB_STEP_SUMMARY
+          echo "- Commit : ${{ github.sha }}" >> $GITHUB_STEP_SUMMARY
+          echo "- Lancé par : ${{ github.actor }}" >> $GITHUB_STEP_SUMMARY
+          echo "- Date : $(date '+%d/%m/%Y %H:%M') (UTC)" >> $GITHUB_STEP_SUMMARY
+          echo "- Runner : ${{ runner.os }}" >> $GITHUB_STEP_SUMMARY
+          echo "- Artefact : build (contenu de dist/)" >> $GITHUB_STEP_SUMMARY
