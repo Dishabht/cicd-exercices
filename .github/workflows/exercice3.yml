@@ -1,0 +1,117 @@
+# Nom du workflow affiché dans l'onglet Actions
+name: Exercice 3 - Construire, tester et déployer
+
+# Déclenchement manuel avec un paramètre : l'environnement cible
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Environnement de déploiement"
+        required: true
+        type: choice
+        options:
+          - staging
+          - production
+
+# Principe du moindre privilège : chaque job peut seulement lire le dépôt
+permissions:
+  contents: read
+
+jobs:
+  # ---------- JOB 1 : BUILD (une seule fois) ----------
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v7
+
+      - name: Installer Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24.18.0
+
+      - name: Installer les dépendances
+        run: npm ci
+
+      - name: Lancer le build
+        run: npm run build
+
+      # On publie dist/ pour que les autres jobs puissent le récupérer
+      - name: Publier l'artefact
+        uses: actions/upload-artifact@v7
+        with:
+          name: application
+          path: dist/
+
+  # ---------- JOB 2 : TESTS (matrice) ----------
+  test:
+    # Attend que le build ait réussi (l'artefact existe)
+    needs: build
+
+    strategy:
+      # Si une variante échoue, les autres continuent
+      fail-fast: false
+      # Au maximum 2 variantes en même temps
+      max-parallel: 2
+      # 2 versions de Node x 2 systèmes = 4 variantes
+      matrix:
+        node: [20, 22]
+        os: [ubuntu-latest, windows-latest]
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      # On a besoin du dépôt pour avoir package.json et les tests
+      - name: Récupérer le code
+        uses: actions/checkout@v7
+
+      - name: Installer Node.js ${{ matrix.node }}
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: Installer les dépendances
+        run: npm ci
+
+      # On récupère le build produit par le job build (pas de nouveau build)
+      - name: Récupérer l'artefact
+        uses: actions/download-artifact@v7
+        with:
+          name: application
+          path: dist/
+
+      - name: Lancer les tests
+        run: npm test
+
+  # ---------- JOB 3 : DÉPLOIEMENT ----------
+  deploy:
+    # Attend que TOUTES les variantes de la matrice aient réussi
+    needs: test
+    runs-on: ubuntu-latest
+
+    # Environment choisi au déclenchement (staging ou production)
+    environment: ${{ inputs.environment }}
+
+    steps:
+      - name: Récupérer l'artefact
+        uses: actions/download-artifact@v7
+        with:
+          name: application
+          path: dist/
+
+      # Simulation du déploiement
+      - name: Déployer
+        run: |
+          echo "Déploiement vers ${{ inputs.environment }}"
+          echo "URL de l'API : ${{ vars.API_URL }}"
+          echo "Fichiers déployés :"
+          ls dist/
+
+      - name: Résumé du déploiement
+        if: always()
+        run: |
+          echo "## Résumé du déploiement" >> $GITHUB_STEP_SUMMARY
+          echo "- Cible : ${{ inputs.environment }}" >> $GITHUB_STEP_SUMMARY
+          echo "- URL : ${{ vars.API_URL }}" >> $GITHUB_STEP_SUMMARY
+          echo "- Commit : ${{ github.sha }}" >> $GITHUB_STEP_SUMMARY
+          echo "- Statut : ${{ job.status }}" >> $GITHUB_STEP_SUMMARY
